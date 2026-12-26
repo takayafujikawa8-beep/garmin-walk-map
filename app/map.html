@@ -1,0 +1,907 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ウォーキング地図</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <style>
+    html, body, #map { margin: 0; height: 100%; }
+    .route-ctl { background: #fff; padding: 6px 8px; border-radius: 4px; max-width: 220px;
+                 box-shadow: 0 1px 5px rgba(0,0,0,.4); font: 13px sans-serif; }
+    .route-ctl label { display: flex; align-items: center; gap: 6px; margin: 2px 0; cursor: pointer; }
+    .route-ctl input[type=color] { width: 28px; height: 20px; padding: 0; border: 0; cursor: pointer; }
+    .route-ctl hr { border: 0; border-top: 1px solid #ddd; margin: 6px 0; }
+    .route-ctl details summary { cursor: pointer; font-weight: bold; margin: 2px 0; }
+    .months { max-height: 45vh; overflow-y: auto; padding-right: 4px; }
+    .months .year { font-weight: bold; margin-top: 4px; }
+    .months .mrow { display: flex; flex-wrap: wrap; gap: 2px 8px; padding-left: 18px; }
+    .months .mrow label { margin: 0; }
+    .btns { display: flex; gap: 6px; margin: 4px 0; }
+    .btns button { font-size: 12px; padding: 1px 6px; cursor: pointer; }
+    .route-ctl .seg { display: flex; gap: 0; margin: 2px 0; }
+    .route-ctl .seg label { border: 1px solid #999; padding: 1px 8px; margin: 0; gap: 0; }
+    .route-ctl .seg label:first-child { border-radius: 4px 0 0 4px; }
+    .route-ctl .seg label:last-child { border-radius: 0 4px 4px 0; border-left: 0; }
+    .route-ctl .seg input { display: none; }
+    .route-ctl .seg label:has(input:checked) { background: #1f6feb; color: #fff; border-color: #1f6feb; }
+    .wp { background: #fff; border: 2px solid #ff7f00; border-radius: 50%; box-sizing: border-box; cursor: move; }
+    .wp.tw { border-color: #1f6feb; }
+    .wp.snap { border-color: #1a9e3a; background: #1a9e3a; }
+    .edit-ctl .tweakbtn { background: #fff; border: 2px solid #1f6feb; color: #1f6feb; width: 100%; }
+    .edit-ctl { background: #fff; padding: 10px 12px; border-radius: 6px; width: 270px;
+                box-shadow: 0 2px 8px rgba(0,0,0,.45); font: 14px sans-serif; border: 3px solid #ff7f00; }
+    .edit-ctl h3 { margin: 0 0 8px; font-size: 16px; }
+    .edit-ctl .step { border-radius: 4px; padding: 6px 8px; margin: 4px 0; background: #f3f3f3; color: #888; }
+    .edit-ctl .step b { display: block; font-size: 14px; }
+    .edit-ctl .step small { display: block; line-height: 1.4; margin-top: 2px; }
+    .edit-ctl .step.now { background: #fff4e5; color: #222; outline: 2px solid #ff7f00; }
+    .edit-ctl .step.done { color: #2da44e; }
+    .edit-ctl button, .popup-btn { font-size: 14px; padding: 5px 12px; cursor: pointer; margin-top: 6px; border-radius: 4px; }
+    .edit-ctl .cleanbtn { background: #2da44e; color: #fff; border: 0; width: 100%; }
+    .edit-ctl .save { background: #1f6feb; color: #fff; border: 0; width: 100%; }
+    .edit-ctl button:disabled { opacity: 0.4; cursor: default; }
+    .edit-ctl .row { display: flex; gap: 6px; margin-top: 8px; }
+    .edit-ctl .row button { flex: 1; background: #fff; border: 1px solid #999; }
+    .edit-ctl .status { margin-top: 6px; color: #c60; font-weight: bold; }
+    .popup-btn { background: #ff7f00; color: #fff; border: 0; }
+    .loglist .lrow { display: flex; align-items: center; gap: 4px; margin: 1px 0; white-space: nowrap; }
+    .loglist .lrow a { cursor: pointer; color: #1f4fbf; text-decoration: underline; white-space: nowrap; }
+    .loglist .lrow .ed { flex-shrink: 0; white-space: nowrap; background: #ff7f00; color: #fff; font-size: 10px; line-height: 1; padding: 2px 4px; border-radius: 3px; }
+    .focus-ctl { background: #fff; padding: 10px 12px; border-radius: 6px; width: 250px;
+                 box-shadow: 0 2px 8px rgba(0,0,0,.45); font: 14px sans-serif; border: 3px solid #1f6feb; }
+    .focus-ctl h3 { margin: 0 0 6px; font-size: 15px; }
+    .focus-ctl label { display: flex; align-items: center; gap: 6px; margin: 4px 0; cursor: pointer; }
+    .focus-ctl .sw { display: inline-block; width: 22px; height: 5px; border-radius: 2px; }
+    .focus-ctl .none { color: #999; font-size: 12px; }
+    .focus-ctl button { font-size: 14px; padding: 5px 10px; cursor: pointer; border-radius: 4px; margin-top: 6px; }
+    .focus-ctl .go { background: #ff7f00; color: #fff; border: 0; width: 100%; }
+    .focus-ctl .nav { display: flex; gap: 6px; }
+    .focus-ctl .nav button { flex: 1; background: #fff; border: 1px solid #999; }
+    .drawlist .drow { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; margin: 3px 0; padding-bottom: 3px; border-bottom: 1px solid #eee; }
+    .drawlist .drow > * { flex-shrink: 0; }
+    .drawlist .drow input[type=color] { width: 24px; height: 20px; }
+    .drawlist .drow input[type=text] { width: 80px; font-size: 12px; margin-left: 22px; }
+    .drawlist .drow input[type=range] { width: 46px; }
+    .drawlist .drow select { font-size: 11px; padding: 0; }
+    .drawlist .drow button { font-size: 11px; padding: 0 3px; cursor: pointer; white-space: nowrap; }
+    .draw-ctl { background: #fff; padding: 10px 12px; border-radius: 6px; width: 250px;
+                box-shadow: 0 2px 8px rgba(0,0,0,.45); font: 14px sans-serif; border: 3px solid #8e44ad; }
+    .draw-ctl h3 { margin: 0 0 6px; font-size: 15px; }
+    .draw-ctl small { display: block; color: #555; line-height: 1.4; }
+    .draw-ctl button { font-size: 14px; padding: 5px 10px; cursor: pointer; border-radius: 4px; margin-top: 6px; }
+    .draw-ctl .ok { background: #8e44ad; color: #fff; border: 0; width: 100%; }
+    .draw-ctl .row { display: flex; gap: 6px; }
+    .draw-ctl .row button { flex: 1; background: #fff; border: 1px solid #999; }
+    .wp.dw { border-color: #8e44ad; }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script>
+    // 設定はサーバーにも保存して、どの端末で開いても同じにする(地図の位置だけは端末ごと)
+    const PREFIX = "walkmap.", LOCAL_ONLY = new Set(["view"]);
+    let saveTimer = null;
+    function saveToServer() {
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => {
+        const all = {};
+        try {
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key.startsWith(PREFIX) && !LOCAL_ONLY.has(key.slice(PREFIX.length))) {
+              all[key.slice(PREFIX.length)] = localStorage.getItem(key);
+            }
+          }
+        } catch (e) { return; }
+        fetch("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" },
+                                 body: JSON.stringify(all) }).catch(() => {});
+      }, 800);
+    }
+    const store = {
+      get(k, d) { try { return localStorage.getItem(PREFIX + k) ?? d; } catch (e) { return d; } },
+      set(k, v) {
+        try { localStorage.setItem(PREFIX + k, v); } catch (e) {}
+        if (!LOCAL_ONLY.has(k)) saveToServer();
+      },
+    };
+
+    fetch("/api/settings", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : {}))
+      .catch(() => ({}))
+      .then((saved) => {
+        try {
+          for (const [k, v] of Object.entries(saved || {})) {
+            if (typeof v === "string" && !LOCAL_ONLY.has(k)) localStorage.setItem(PREFIX + k, v);
+          }
+        } catch (e) {}
+        main();
+        // サーバーにまだ何もなければ、このブラウザの今の設定を最初の保存として送る
+        if (!saved || !Object.keys(saved).length) saveToServer();
+      });
+
+    function main() {
+
+    const bases = {
+      "標準": L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        maxNativeZoom: 19, maxZoom: 22, attribution: "&copy; OpenStreetMap contributors" }),
+      "航空写真": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+        maxNativeZoom: 19, maxZoom: 22, attribution: "Tiles &copy; Esri" }),
+      "地形": L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", {
+        maxNativeZoom: 17, maxZoom: 22, attribution: "&copy; OpenStreetMap contributors, &copy; OpenTopoMap" }),
+      "淡色": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+        maxNativeZoom: 16, maxZoom: 22, attribution: "Tiles &copy; Esri" }),
+      "ダーク": L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
+        maxNativeZoom: 16, maxZoom: 22, attribution: "Tiles &copy; Esri" }),
+      "地理院地図": L.tileLayer("https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png", {
+        maxNativeZoom: 18, maxZoom: 22, attribution: "国土地理院" }),
+    };
+
+    const map = L.map("map", { preferCanvas: true, maxZoom: 22 }).setView([35.0, 135.0], 5);
+    const baseName = bases[store.get("base")] ? store.get("base") : "標準";
+    bases[baseName].addTo(map);
+    L.control.layers(bases, null, { position: "topright" }).addTo(map);
+    map.on("baselayerchange", (e) => store.set("base", e.name));
+
+    // ---- 設定(ブラウザに保存)
+    const KINDS = { walk: "ウォーキング", bike: "自転車" };
+    const DEFAULT_COLORS = { walk: "#e6194b", bike: "#1f6feb" };
+    let colorMode = store.get("colorMode2", "kind");          // "kind" = 種類ごと, "year" = 年ごと
+    const kindColor = {}, kindOn = {};
+    for (const k in KINDS) {
+      kindColor[k] = store.get("color." + k, DEFAULT_COLORS[k]);
+      kindOn[k] = store.get("show." + k, "1") === "1";
+    }
+    let weight = Number(store.get("weight", "3"));
+    let snapOn = store.get("snap", "1") === "1";            // 道に合わせた線を使う
+    let hiddenMonths = new Set(JSON.parse(store.get("hiddenMonths", "[]")));
+    const saveMonths = () => store.set("hiddenMonths", JSON.stringify([...hiddenMonths]));
+    let hiddenIds = new Set(JSON.parse(store.get("hiddenIds", "[]")));     // 1本ずつの表示/非表示
+    const saveIds = () => store.set("hiddenIds", JSON.stringify([...hiddenIds]));
+    const idOf = (f) => String(f.properties.id);
+    let logBox = null, focus = null, drawBox = null;
+
+    let routes = null;
+    const routeRenderer = L.canvas({ tolerance: 12 });
+    const kindOf = (f) => f.properties.kind || "walk";
+    const monthOf = (f) => f.properties.month || (f.properties.start || "").slice(0, 7);
+    const inPeriod = (f) => kindOn[kindOf(f)] && !hiddenMonths.has(monthOf(f));
+    const visible = (f) => inPeriod(f) && !hiddenIds.has(idOf(f));
+
+    function styleFor(f) {
+      return {
+        color: colorMode === "year" ? f.properties.color : kindColor[kindOf(f)],
+        weight: weight,
+        opacity: 0.8,
+      };
+    }
+    function refresh() {
+      if (!routes) return;
+      buildLogs();
+      routes.eachLayer((l) => {
+        if (focus) { if (map.hasLayer(l)) map.removeLayer(l); return; }
+        const show = visible(l.feature);
+        if (show && !map.hasLayer(l)) l.addTo(map);
+        if (!show && map.hasLayer(l)) map.removeLayer(l);
+        if (show) l.setStyle(styleFor(l.feature));
+      });
+    }
+
+    // ---- 操作パネル
+    const ctl = L.control({ position: "topright" });
+    let monthBox = null;
+    ctl.onAdd = () => {
+      const div = L.DomUtil.create("div", "route-ctl");
+      div.innerHTML =
+        `<div style="text-align:right;margin-bottom:4px"><a href="/setup" style="font-size:12px">⚙ 設定・取り込み</a></div>` +
+        Object.keys(KINDS).map((k) => `
+          <label><input type="checkbox" data-kind="${k}"> ${KINDS[k]}
+            <input type="color" data-color="${k}" title="${KINDS[k]}の色"></label>`).join("") + `
+        <div class="seg"><label><input type="radio" name="ln" value="fix">修正版</label><label><input type="radio" name="ln" value="raw">元のGPS</label></div>
+        <div class="rawhint" style="color:#c60;font-size:12px;">元のGPS: 線をクリックすると点が出て直せます</div>
+        <hr>
+        <label><input type="radio" name="cm" value="kind"> 種類ごとの色</label>
+        <label><input type="radio" name="cm" value="year"> 年ごとの色</label>
+        <label>太さ <input type="range" id="rw" min="1" max="8" step="1" style="width:80px"></label>
+        <hr>
+        <label>ホーム <input type="text" id="haddr" style="width:120px"> <button type="button" id="hset" style="font-size:12px">置く</button></label>
+        <div id="hmsg" style="font-size:11px;color:#c00"></div>
+        <details id="period"><summary>期間(年月)</summary>
+          <div class="btns"><button type="button" id="mall">全部表示</button><button type="button" id="mnone">全部消す</button></div>
+          <div class="months" id="months">読み込み中…</div>
+        </details>
+        <details id="logs"><summary>ログ1本ずつ</summary>
+          <div class="btns"><button type="button" id="lall">全部表示</button><button type="button" id="lnone">全部消す</button></div>
+          <div style="font-size:11px;color:#666">日付を押すと、その1本だけで見比べ・手直しできます</div>
+          <div class="months loglist" id="loglist"></div>
+        </details>
+        <details id="draws"><summary>手で引く線(予定など)</summary>
+          <div class="btns"><button type="button" id="dadd">＋ 線を追加</button></div>
+          <div style="font-size:11px;color:#666">色・濃さ(つまみ)・太さ(数字)は1本ずつ変えられます</div>
+          <div class="months drawlist" id="drawlist"></div>
+        </details>`;
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.disableScrollPropagation(div);
+
+      div.querySelectorAll("input[data-kind]").forEach((cb) => {
+        const k = cb.dataset.kind;
+        cb.checked = kindOn[k];
+        cb.addEventListener("change", () => { kindOn[k] = cb.checked; store.set("show." + k, cb.checked ? "1" : "0"); refresh(); });
+      });
+      div.querySelectorAll("input[data-color]").forEach((inp) => {
+        const k = inp.dataset.color;
+        inp.value = kindColor[k];
+        inp.addEventListener("input", () => {
+          kindColor[k] = inp.value; store.set("color." + k, inp.value);
+          colorMode = "kind"; store.set("colorMode2", "kind");
+          div.querySelector("input[name=cm][value=kind]").checked = true;
+          refresh();
+        });
+      });
+      div.querySelectorAll("input[name=cm]").forEach((r) => {
+        r.checked = r.value === colorMode;
+        r.addEventListener("change", () => { colorMode = r.value; store.set("colorMode2", colorMode); refresh(); });
+      });
+      div.querySelectorAll("input[name=ln]").forEach((r) => {
+        r.checked = (r.value === "fix") === snapOn;
+        div.querySelector(".rawhint").style.display = snapOn ? "none" : "";
+        r.addEventListener("change", () => {
+          snapOn = r.value === "fix"; store.set("snap", snapOn ? "1" : "0");
+          div.querySelector(".rawhint").style.display = snapOn ? "none" : "";
+          if (editing) stopEdit(false);
+          loadWalks(false);
+        });
+      });
+      const rw = div.querySelector("#rw");
+      rw.value = String(weight);
+      rw.addEventListener("input", () => { weight = Number(rw.value); store.set("weight", rw.value); refresh(); });
+
+      // ホーム: 住所を入れると地図に🏠を置く(国土地理院の住所検索)
+      const haddr = div.querySelector("#haddr"), hmsg = div.querySelector("#hmsg");
+      haddr.value = store.get("homeAddr", "");
+      let homeMarker = null;
+      const placeHome = async () => {
+        const addr = haddr.value.trim();
+        store.set("homeAddr", addr);
+        if (homeMarker) { map.removeLayer(homeMarker); homeMarker = null; }
+        hmsg.textContent = "";
+        if (!addr) return;
+        let ll = null;
+        const cache = store.get("homeGeo", "");
+        if (cache.startsWith(addr + "|")) ll = cache.slice(addr.length + 1).split(",").map(Number);
+        else {
+          try {
+            const q = addr;
+            const r = await fetch("https://msearch.gsi.go.jp/address-search/AddressSearch?q=" + encodeURIComponent(q));
+            const a = r.ok ? await r.json() : [];
+            if (!a.length) { hmsg.textContent = "住所が見つかりませんでした"; return; }
+            ll = [a[0].geometry.coordinates[1], a[0].geometry.coordinates[0]];
+            store.set("homeGeo", addr + "|" + ll.join(","));
+          } catch (e) { hmsg.textContent = "住所を探せませんでした"; return; }
+        }
+        homeMarker = L.marker(ll, { interactive: false, zIndexOffset: 1000, icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13],
+          html: '<div style="font-size:22px;line-height:26px;text-align:center;filter:drop-shadow(0 0 2px #fff)">🏠</div>' }) }).addTo(map);
+      };
+      div.querySelector("#hset").addEventListener("click", placeHome);
+      haddr.addEventListener("keydown", (e) => { if (e.key === "Enter") placeHome(); });
+      placeHome();
+      const period = div.querySelector("#period");
+      period.open = store.get("periodOpen", "0") === "1";
+      period.addEventListener("toggle", () => store.set("periodOpen", period.open ? "1" : "0"));
+      monthBox = div.querySelector("#months");
+      logBox = div.querySelector("#loglist");
+      const logs = div.querySelector("#logs");
+      logs.open = store.get("logsOpen", "0") === "1";
+      logs.addEventListener("toggle", () => store.set("logsOpen", logs.open ? "1" : "0"));
+      div.querySelector("#lall").addEventListener("click", () => {
+        listed().forEach((f) => hiddenIds.delete(idOf(f))); saveIds(); refresh();
+      });
+      div.querySelector("#lnone").addEventListener("click", () => {
+        listed().forEach((f) => hiddenIds.add(idOf(f))); saveIds(); refresh();
+      });
+      drawBox = div.querySelector("#drawlist");
+      const draws = div.querySelector("#draws");
+      draws.open = store.get("drawsOpen", "1") === "1";
+      draws.addEventListener("toggle", () => store.set("drawsOpen", draws.open ? "1" : "0"));
+      div.querySelector("#dadd").addEventListener("click", () => startDraw(null));
+            div.querySelector("#mall").addEventListener("click", () => { hiddenMonths.clear(); saveMonths(); buildMonths(); refresh(); });
+      div.querySelector("#mnone").addEventListener("click", () => {
+        allMonths.forEach((m) => hiddenMonths.add(m)); saveMonths(); buildMonths(); refresh();
+      });
+      return div;
+    };
+    ctl.addTo(map);
+
+    // 年月の一覧(新しい順)。年のチェックでその年をまとめて切り替え
+    let allMonths = [];
+    function buildMonths() {
+      if (!monthBox) return;
+      const byYear = {};
+      allMonths.forEach((m) => (byYear[m.slice(0, 4)] ||= []).push(m));
+      const years = Object.keys(byYear).sort().reverse();
+      monthBox.innerHTML = years.map((y) => {
+        const ms = byYear[y].sort();
+        const allOn = ms.every((m) => !hiddenMonths.has(m));
+        return `<label class="year"><input type="checkbox" data-year="${y}" ${allOn ? "checked" : ""}> ${y}年</label>
+          <div class="mrow">${ms.map((m) => `<label><input type="checkbox" data-month="${m}" ${hiddenMonths.has(m) ? "" : "checked"}>${Number(m.slice(5))}月</label>`).join("")}</div>`;
+      }).join("") || "データなし";
+      monthBox.querySelectorAll("input[data-month]").forEach((cb) => cb.addEventListener("change", () => {
+        cb.checked ? hiddenMonths.delete(cb.dataset.month) : hiddenMonths.add(cb.dataset.month);
+        saveMonths(); buildMonths(); refresh();
+      }));
+      monthBox.querySelectorAll("input[data-year]").forEach((cb) => cb.addEventListener("change", () => {
+        byYear[cb.dataset.year].forEach((m) => (cb.checked ? hiddenMonths.delete(m) : hiddenMonths.add(m)));
+        saveMonths(); buildMonths(); refresh();
+      }));
+    }
+
+    // ---- ログ1本ずつ: 期間で表示中のログを新しい順に並べる
+    const feats = () => (routes ? routes.getLayers().map((l) => l.feature) : []);
+    const listed = () => feats().filter(inPeriod).sort((a, b) => (b.properties.start || "").localeCompare(a.properties.start || ""));
+    function buildLogs() {
+      if (!logBox) return;
+      const fs = listed();
+      logBox.innerHTML = fs.map((f) => {
+        const p = f.properties, d = (p.start || "").replace("T", " ").slice(0, 16);
+        return `<div class="lrow"><input type="checkbox" data-id="${p.id}" ${hiddenIds.has(String(p.id)) ? "" : "checked"}>
+          <a data-focus="${p.id}">${d.slice(0, 10).replace(/-/g, "/")} ${d.slice(11)}</a> <span style="white-space:nowrap">${p.distanceKm}km</span>${p.edited ? '<span class="ed">手直し</span>' : ""}</div>`;
+      }).join("") || "期間で選んだログがありません";
+      logBox.querySelectorAll("input[data-id]").forEach((cb) => cb.addEventListener("change", () => {
+        cb.checked ? hiddenIds.delete(cb.dataset.id) : hiddenIds.add(cb.dataset.id);
+        saveIds(); refresh();
+      }));
+      logBox.querySelectorAll("a[data-focus]").forEach((a) => a.addEventListener("click", () => startFocus(a.dataset.focus)));
+    }
+
+    // ---- 1本だけ表示して 生ログ / 手直し / AI の3本を見比べる
+    const FOCUS_STYLE = {
+      raw: { color: "#555", label: "生ログ（ウォッチのまま）" },
+      hand: { color: "#ff7f00", label: "手で直した線" },
+      ai: { color: "#1f6feb", label: "AIが道に合わせた線" },
+    };
+    const focusShow = { raw: store.get("fshow.raw", "1") === "1", hand: store.get("fshow.hand", "1") === "1", ai: store.get("fshow.ai", "1") === "1" };
+    const focusCtl = L.control({ position: "topleft" });
+    focusCtl.onAdd = () => {
+      const div = L.DomUtil.create("div", "focus-ctl");
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.disableScrollPropagation(div);
+      return div;
+    };
+    function layerOf(id) { return routes && routes.getLayers().find((l) => idOf(l.feature) === String(id)); }
+    function clearFocusLayers() {
+      if (!focus) return;
+      Object.values(focus.lines).forEach((l) => l && map.removeLayer(l));
+      focus.lines = {};
+      focusCtl.remove();
+    }
+    async function startFocus(id, keepView) {
+      if (editing) stopEdit(false, true);
+      const layer = layerOf(id);
+      if (!layer) return;
+      clearFocusLayers();
+      map.closePopup();
+      let data;
+      try {
+        const res = await fetch("/api/walk?id=" + encodeURIComponent(id), { cache: "no-store" });
+        if (!res.ok) throw new Error(res.status);
+        data = await res.json();
+      } catch (e) { alert("ログを読み込めませんでした"); return; }
+      focus = { id: String(id), layer, data, lines: {} };
+      refresh();
+      const w = Math.max(4, weight + 1);
+      for (const k of ["raw", "hand", "ai"]) {
+        if (!data[k]) continue;
+        focus.lines[k] = L.polyline(data[k], { color: FOCUS_STYLE[k].color, weight: k === "raw" ? w - 1 : w,
+          opacity: 0.85, dashArray: k === "raw" ? "6 5" : null });
+        if (focusShow[k]) focus.lines[k].addTo(map);
+      }
+      focusCtl.addTo(map);
+      const div = focusCtl.getContainer();
+      const p = layer.feature.properties;
+      const fs = listed(), i = fs.findIndex((f) => idOf(f) === focus.id);
+      div.innerHTML = `<h3>${(p.start || "").replace("T", " ").slice(0, 16).replace(/-/g, "/")}　${p.distanceKm}km</h3>` +
+        ["raw", "hand", "ai"].map((k) => data[k]
+          ? `<label><input type="checkbox" data-k="${k}" ${focusShow[k] ? "checked" : ""}><span class="sw" style="background:${FOCUS_STYLE[k].color}"></span>${FOCUS_STYLE[k].label}</label>`
+          : `<label><input type="checkbox" disabled><span class="sw" style="background:${FOCUS_STYLE[k].color};opacity:.3"></span><span class="none">${FOCUS_STYLE[k].label}（まだなし）</span></label>`).join("") +
+        (data.ai && !data.aiFromHand ? `<div class="none">青は自動で直した線です</div>` : "") +
+        `<button type="button" class="go">この線を手で直す</button>
+         <div class="nav"><button type="button" class="prev" ${i > 0 ? "" : "disabled"}>← 新しい</button><button type="button" class="next" ${i >= 0 && i < fs.length - 1 ? "" : "disabled"}>古い →</button></div>
+         <div class="nav"><button type="button" class="back">全部の表示に戻る</button></div>`;
+      div.querySelectorAll("input[data-k]").forEach((cb) => cb.addEventListener("change", () => {
+        const k = cb.dataset.k;
+        focusShow[k] = cb.checked; store.set("fshow." + k, cb.checked ? "1" : "0");
+        cb.checked ? focus.lines[k].addTo(map) : map.removeLayer(focus.lines[k]);
+      }));
+      div.querySelector(".go").addEventListener("click", () => startEdit(layer));
+      div.querySelector(".back").addEventListener("click", stopFocus);
+      div.querySelector(".prev").addEventListener("click", () => startFocus(idOf(fs[i - 1])));
+      div.querySelector(".next").addEventListener("click", () => startFocus(idOf(fs[i + 1])));
+      if (!keepView) {
+        const b = L.latLngBounds([]);
+        Object.values(focus.lines).forEach((l) => b.extend(l.getBounds()));
+        if (b.isValid()) map.fitBounds(b, { padding: [40, 40] });
+      }
+    }
+    function stopFocus() {
+      clearFocusLayers();
+      focus = null;
+      refresh();
+    }
+
+    function popupHtml(p) {
+      const date = (p.start || "").replace("T", " ").slice(0, 16);
+      return `${KINDS[p.kind || "walk"]}<br>${date}<br>${p.distanceKm} km / ${p.durationMin} 分` + (p.speedKmh ? ` / 時速${p.speedKmh}km` : "");
+    }
+
+    // 最初に開いたときは、いちばん新しい記録のまわり(半径50km)に合わせる
+    function initialBounds(layer) {
+      const feats = layer.getLayers();
+      let latest = null;
+      feats.forEach((l) => {
+        const s = l.feature.properties.start || "";
+        if (!latest || s > (latest.feature.properties.start || "")) latest = l;
+      });
+      if (!latest) return layer.getBounds();
+      const center = latest.getBounds().getCenter();
+      const b = L.latLngBounds([]);
+      feats.forEach((l) => {
+        if (center.distanceTo(l.getBounds().getCenter()) < 50000) b.extend(l.getBounds());
+      });
+      return b.isValid() ? b : latest.getBounds();
+    }
+
+    const savedView = store.get("view", "");
+    if (savedView) {
+      const [lat, lng, z] = savedView.split(",").map(Number);
+      if (isFinite(lat) && isFinite(lng) && isFinite(z)) map.setView([lat, lng], z);
+    }
+    map.on("moveend", () => {
+      const c = map.getCenter();
+      store.set("view", `${c.lat.toFixed(5)},${c.lng.toFixed(5)},${map.getZoom()}`);
+    });
+
+    function popupEl(f, layer) {
+      const div = document.createElement("div");
+      div.innerHTML = popupHtml(f.properties) + (f.properties.edited ? "<br>(手で直した線)" : "");
+      {
+        const btn = document.createElement("button");
+        btn.className = "popup-btn"; btn.textContent = "この線を直す";
+        btn.addEventListener("click", () => startEdit(layer));
+        const fb = document.createElement("button");
+        fb.className = "popup-btn"; fb.textContent = "この1本だけ見る"; fb.style.background = "#1f6feb"; fb.style.marginLeft = "4px";
+        fb.addEventListener("click", () => startFocus(idOf(f)));
+        div.appendChild(document.createElement("br")); div.appendChild(btn); div.appendChild(fb);
+      }
+      return div;
+    }
+
+    // ---- 線の手直し: 元のGPSの点をドラッグで直す → 道に合わせてきれいにする → 保存
+    let editing = null;
+    const EDIT_STEP_M = 40;
+    const dist = (a, b) => map.distance(L.latLng(a), L.latLng(b));
+    const editRenderer = L.svg({ padding: 0.5 });
+    const post = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+                                              body: JSON.stringify(body) });
+
+    function redraw() {
+      const ed = editing, pts = ed.wps;
+      ed.poly.setLatLngs(pts);
+      ed.hit.setLatLngs(pts);
+      ed.cleanPoly.setLatLngs(ed.clean || []);
+      ed.markers.forEach((m) => map.removeLayer(m));
+      ed.markers = pts.map((p, i) => {
+        const m = L.marker(p, { draggable: true, icon: L.divIcon({ className: ed.fromAI ? "wp tw" : "wp", iconSize: [12, 12] }) }).addTo(map);
+        m.on("dragstart", () => { ed.snapSegs = snapTargets(m.getLatLng()).concat(ownSegs(i)); });
+        m.on("drag", (e) => {
+          let ll = m.getLatLng();
+          const alt = e.originalEvent && e.originalEvent.altKey;
+          const s = alt ? null : snapPoint(ll, ed.snapSegs);
+          if (s) { ll = s; m.setLatLng(s); }
+          m.getElement() && m.getElement().classList.toggle("snap", !!s);
+          pts[i] = [ll.lat, ll.lng]; ed.poly.setLatLngs(pts); ed.hit.setLatLngs(pts);
+        });
+        m.on("dragend", () => changed());
+        m.on("contextmenu", (e) => { L.DomEvent.stop(e); deleteWp(i); });
+        m.on("dblclick", (e) => L.DomEvent.stop(e));
+        return m;
+      });
+    }
+    // ---- 吸着: ドラッグ中の点が、ほかの線(いま見えている線)や自分の線のほかの部分のすぐ近くなら、その線にピタッと合わせる
+    // 距離は画面で約14px(ただし最大7m)。大きい道の左右の歩道(10m以上離れている)には吸着しない。Altを押しながらだと吸着しない。
+    const SNAP_MIN_M = 3, SNAP_MAX_M = 7, SNAP_PX = 14;
+    function flatLL(a, out) { if (!a) return out; if (a.length && a[0] instanceof L.LatLng) out.push(a); else a.forEach((x) => flatLL(x, out)); return out; }
+    function snapTargets(center) {
+      const segs = [], ed = editing, R = 500;
+      const add = (line) => {
+        for (let k = 0; k < line.length; k++) {
+          const a = L.latLng(line[k]), b = k + 1 < line.length ? L.latLng(line[k + 1]) : null;
+          if (center.distanceTo(a) > R && (!b || center.distanceTo(b) > R)) continue;
+          segs.push([a, b]);
+        }
+      };
+      const lays = [];
+      if (routes) routes.eachLayer((l) => lays.push(l));
+      if (focus && focus.lines) Object.values(focus.lines).forEach((l) => l && lays.push(l));
+      lays.forEach((l) => {
+        if (l === ed.layer || !map.hasLayer(l) || !l.getLatLngs) return;
+        if (l.getLayers) { l.eachLayer((x) => x.getLatLngs && flatLL(x.getLatLngs(), []).forEach(add)); return; }
+        flatLL(l.getLatLngs(), []).forEach(add);
+      });
+      return segs;
+    }
+    function ownSegs(i) {
+      // 自分の線のうち、動かしている点の前後以外の部分にも吸着する(ループで同じ道に戻るとき用)
+      const pts = editing.wps, out = [];
+      for (let k = 0; k < pts.length; k++) {
+        if (Math.abs(k - i) <= 1) continue;
+        const b = k + 1 < pts.length && Math.abs(k + 1 - i) > 1 ? L.latLng(pts[k + 1]) : null;
+        out.push([L.latLng(pts[k]), b]);
+      }
+      return out;
+    }
+    function snapPoint(ll, segs) {
+      if (!segs || !segs.length) return null;
+      const p0 = map.latLngToContainerPoint(ll), p1 = L.point(p0.x + SNAP_PX, p0.y);
+      const R = Math.min(SNAP_MAX_M, ll.distanceTo(map.containerPointToLatLng(p1)));   // 大きく拡大しているときは狭く(画面で約14pxだけ)
+      const kx = 111320 * Math.cos(ll.lat * Math.PI / 180), ky = 110540;
+      const xy = (p) => [(p.lng - ll.lng) * kx, (p.lat - ll.lat) * ky];
+      let bestV = null, dV = Infinity, bestL = null, dL = Infinity;
+      for (const [a, b] of segs) {
+        const A = xy(a), dA = Math.hypot(A[0], A[1]);
+        if (dA < dV) { dV = dA; bestV = a; }
+        if (!b) continue;
+        const B = xy(b), vx = B[0] - A[0], vy = B[1] - A[1], L2 = vx * vx + vy * vy;
+        if (!L2) continue;
+        const t = Math.max(0, Math.min(1, -(A[0] * vx + A[1] * vy) / L2));
+        const px = A[0] + t * vx, py = A[1] + t * vy, d = Math.hypot(px, py);
+        if (d < dL) { dL = d; bestL = L.latLng(ll.lat + py / ky, ll.lng + px / kx); }
+      }
+      // 角(点)が近ければ角に、そうでなければ線の上のいちばん近いところに
+      if (bestV && dV <= R && dV <= dL + Math.min(2.5, R / 2)) return L.latLng(bestV.lat, bestV.lng);
+      if (bestL && dL <= R) return bestL;
+      return null;
+    }
+    function setStep(n) {
+      const div = editCtl.getContainer();
+      [1, 2, 3].forEach((k) => {
+        const el = div.querySelector(".s" + k);
+        el.classList.toggle("now", k === n);
+        el.classList.toggle("done", k < n);
+      });
+    }
+    function changed() {
+      // 点を動かしたら: AIの青い線は古くなるので消す。動かしたオレンジの線はそのまま保存できる
+      const ed = editing;
+      ed.dirty = true; ed.clean = null; ed.cleanPoly.setLatLngs([]);
+      ed.poly.setStyle({ opacity: 1 });
+      ed.saveBtn.disabled = false;
+      ed.status.textContent = "直しました。よければ「保存」。";
+      setStep(3);
+    }
+    function deleteWp(i) {
+      if (editing.wps.length <= 2) return;
+      editing.wps.splice(i, 1);
+      changed(); redraw();
+    }
+    function insertWp(latlng) {
+      // 線をクリックしたところに点を足す(いちばん近い区間に入れる)
+      const ed = editing, q = [latlng.lat, latlng.lng];
+      const pts = ed.wps;
+      let best = 0, bestD = Infinity;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = dist(pts[i], q) + dist(q, pts[i + 1]) - dist(pts[i], pts[i + 1]);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      pts.splice(best + 1, 0, q);
+      changed(); redraw();
+    }
+    async function cleanUp() {
+      const ed = editing;
+      ed.status.textContent = "道に合わせています…(数秒〜20秒)";
+      ed.cleanBtn.disabled = true;
+      try {
+        const res = await post("/api/match", { coords: ed.wps, kind: ed.kind });
+        if (!res.ok) throw new Error(await res.text());
+        const coords = (await res.json()).coords;
+        if (editing !== ed) return;
+        if (!coords || coords.length < 2) {
+          ed.status.textContent = "道が見つかりませんでした。点を道の近くに動かして、もう一度押してください。";
+          return;
+        }
+        ed.clean = coords;
+        ed.cleanPoly.setLatLngs(coords);
+        ed.poly.setStyle({ opacity: 0.35 });
+        ed.saveBtn.disabled = false;
+        ed.status.textContent = "青い線ができました。よければ「保存」。";
+        setStep(3);
+      } catch (e) {
+        if (editing === ed) ed.status.textContent = "うまくいきませんでした: " + e.message;
+      } finally {
+        if (editing === ed) ed.cleanBtn.disabled = false;
+      }
+    }
+
+    const editCtl = L.control({ position: "topleft" });
+    editCtl.onAdd = () => {
+      const div = L.DomUtil.create("div", "edit-ctl");
+      div.innerHTML = `<h3>線を直しています</h3>
+        <div class="step s1"><b>① 点を動かす</b><small>線の上の点をドラッグ。<br>点を足す=線を1回クリック / 消す=点を右クリック<br>ほかの線の近く(画面で指1本くらい)に置くとピタッとくっつく(緑)。Alt押しながらだと、くっつかない</small></div>
+        <div class="step s2"><b>② 道に合わせる（使わなくてもOK）</b><small>AIが道に合わせて青い線を作ります。</small>
+          <button type="button" class="cleanbtn">道に合わせてきれいにする</button></div>
+        <div class="step s3"><b>③ 保存</b><small>いま見えている線を保存します（青い線があれば青、なければオレンジ）。AIが後で書き換えることはありません。</small>
+          <button type="button" class="save" disabled>保存</button></div>
+        <div class="status"></div>
+        <div class="row"><button type="button" class="cancel">やめる</button><button type="button" class="revert">手直しを全部消す</button></div>`;
+      L.DomEvent.disableClickPropagation(div);
+      L.DomEvent.disableScrollPropagation(div);
+      return div;
+    };
+
+    async function startEdit(layer) {
+      if (editing) stopEdit(false);
+      map.closePopup();
+      const f = layer.feature;
+      let track;
+      try {
+        const res = await fetch("/api/track?id=" + encodeURIComponent(f.properties.id), { cache: "no-store" });
+        if (!res.ok) throw new Error(res.status);
+        track = await res.json();
+      } catch (e) { alert("線を読み込めませんでした"); return; }
+      // 元のGPSから 40m ごとに点を取る(動かしやすい数に)。AIが直した線があれば、その線の点をそのまま動かす
+      const line = track.coords;
+      let wps = [line[0]];
+      let acc = 0;
+      for (let i = 1; i < line.length - 1; i++) {
+        acc += dist(line[i - 1], line[i]);
+        if (acc >= EDIT_STEP_M) { wps.push(line[i]); acc = 0; }
+      }
+      wps.push(line[line.length - 1]);
+      const fromAI = !!(track.ai && track.ai.length >= 2);
+      if (fromAI) wps = track.ai.map((p) => p.slice());
+      map.removeLayer(layer);
+      if (focus) { clearFocusLayers(); }
+      editCtl.addTo(map);
+      const div = editCtl.getContainer();
+      const w = Math.max(4, weight + 1);
+      editing = {
+        layer, f, kind: track.kind || kindOf(f), wps, markers: [], dirty: false, clean: null,
+        fromAI, handRaw: track.fixed ? track.coords : null,
+        status: div.querySelector(".status"),
+        saveBtn: div.querySelector(".save"), cleanBtn: div.querySelector(".cleanbtn"),
+        cleanPoly: L.polyline([], { color: "#1f6feb", weight: w + 1, opacity: 0.85, renderer: editRenderer, interactive: false }).addTo(map),
+        // AIが直した線があれば、その青い線の上に点を出して、そのまま動かせるようにする
+        poly: L.polyline([], { color: fromAI ? "#1f6feb" : "#ff7f00", weight: w, renderer: editRenderer }).addTo(map),
+      };
+      // 線の近く(左右10pxくらい)を1回クリックすれば点が足せるよう、見えない太い線を重ねる
+      editing.hit = L.polyline([], { color: "#000", opacity: 0, weight: 22, renderer: editRenderer }).addTo(map);
+      editing.hit.on("click", (e) => { L.DomEvent.stop(e); insertWp(e.latlng); });
+      editing.hit.on("dblclick", (e) => L.DomEvent.stop(e));
+      editing.poly.on("click", (e) => { L.DomEvent.stop(e); insertWp(e.latlng); });
+      map.doubleClickZoom.disable();
+      editing.cleanBtn.addEventListener("click", cleanUp);
+      editing.saveBtn.addEventListener("click", () => {
+        const ed = editing;
+        if (ed.clean) saveEdit(ed.clean, ed.wps, false);           // AIの青い線を保存
+        else if (ed.fromAI) saveEdit(ed.wps, ed.handRaw, true);     // AIの線を手で直したもの(最終版)
+        else saveEdit(null, ed.wps);                                 // 手で直した点だけ
+      });
+      div.querySelector(".cancel").addEventListener("click", () => stopEdit(false));
+      const revert = div.querySelector(".revert");
+      revert.style.display = f.properties.edited || track.fixed ? "" : "none";
+      revert.addEventListener("click", () => {
+        // 押し間違えで手直しが消えないよう、2回押したときだけ消す
+        if (!revert.dataset.armed) {
+          revert.dataset.armed = "1";
+          revert.textContent = "本当に消す？もう一度押す";
+          revert.style.background = "#fdd";
+          setTimeout(() => { delete revert.dataset.armed; revert.textContent = "手直しを全部消す"; revert.style.background = ""; }, 4000);
+          return;
+        }
+        saveEdit(null, null);
+      });
+      if (track.fixed) editing.status.textContent = "前に手で直した点から始めます。";
+      if (fromAI) editing.status.textContent = "青い線=AIが直した線。青い点を動かして「保存」。";
+      setStep(1);
+      redraw();
+      // 縮尺と場所はそのまま(どこがずれていたか分からなくならないように)
+    }
+    function stopEdit(reload, quiet) {
+      if (!editing) return;
+      const ed = editing;
+      editing = null;
+      ed.markers.forEach((m) => map.removeLayer(m));
+      map.removeLayer(ed.poly); map.removeLayer(ed.cleanPoly); map.removeLayer(ed.hit);
+      map.doubleClickZoom.enable();
+      editCtl.remove();
+      if (quiet) return;
+      // 1本表示から直していたら、終わったらその1本の見比べに戻る
+      const backTo = focus ? focus.id : null;
+      if (reload) loadWalks(false, backTo);
+      else if (backTo) startFocus(backTo, true);
+      else if (visible(ed.f)) ed.layer.addTo(map);
+    }
+    async function saveEdit(coords, raw, final) {
+      const ed = editing;
+      ed.status.textContent = "保存しています…";
+      try {
+        const res = await post("/api/edit", { id: String(ed.f.properties.id), coords, raw, final: !!final });
+        if (!res.ok) throw new Error(await res.text());
+        stopEdit(true);
+      } catch (e) {
+        ed.status.textContent = "保存できませんでした: " + e.message;
+      }
+    }
+
+
+    // ---- 手で引く線(次の予定など)。何本でも。色と濃さは1本ずつ。サーバーに保存
+    let drawings = [], drawing = null;
+    const drawLayers = new Map();
+    const drawPane = map.createPane("draws"); drawPane.style.zIndex = 450;
+    const drawRenderer = L.svg({ pane: "draws", padding: 0.5 });
+    const DRAW_COLORS = ["#8e44ad", "#ff7f00", "#1f6feb", "#e6194b", "#2da44e", "#000000"];
+    let drawSaveTimer = null;
+    function saveDrawings() {
+      clearTimeout(drawSaveTimer);
+      drawSaveTimer = setTimeout(() => post("/api/drawings", drawings).catch(() => {}), 500);
+    }
+    const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+    function drawStyle(d) { return { color: d.color, opacity: d.opacity, weight: d.weight || 5, interactive: false, renderer: drawRenderer }; }
+    function renderDrawings() {
+      drawLayers.forEach((l) => map.removeLayer(l)); drawLayers.clear();
+      drawings.forEach((d) => {
+        if (drawing && drawing.d === d) return;
+        if (d.show === false || d.coords.length < 2) return;
+        drawLayers.set(d.id, L.polyline(d.coords, drawStyle(d)).addTo(map));
+      });
+      buildDrawList();
+    }
+    function buildDrawList() {
+      if (!drawBox) return;
+      if (!drawings.length) { drawBox.innerHTML = '<div style="font-size:11px;color:#999">まだありません</div>'; return; }
+      drawBox.innerHTML = drawings.map((d, i) => `<div class="drow" data-i="${i}">
+          <input type="checkbox" class="dshow" title="表示" ${d.show === false ? "" : "checked"}>
+          <input type="color" class="dcol" value="${d.color}" title="色">
+          <input type="range" class="dop" min="0.1" max="1" step="0.05" value="${d.opacity}" title="濃さ">
+          <select class="dw" title="太さ">${[2,3,4,5,6,8,10,12,15].map((w) => `<option value="${w}" ${w === (d.weight || 5) ? "selected" : ""}>${w}</option>`).join("")}</select>
+          <input type="text" class="dname" value="${esc(d.name || "")}" placeholder="名前">
+          <button type="button" class="dedit" title="点を直す">直す</button>
+          <button type="button" class="ddel" title="消す">×</button></div>`).join("");
+      drawBox.querySelectorAll(".drow").forEach((row) => {
+        const d = drawings[Number(row.dataset.i)];
+        const restyle = () => { const l = drawLayers.get(d.id); if (l) l.setStyle(drawStyle(d)); if (drawing && drawing.d === d) drawing.poly.setStyle(drawStyle(d)); };
+        row.querySelector(".dshow").addEventListener("change", (e) => { d.show = e.target.checked; saveDrawings(); renderDrawings(); });
+        row.querySelector(".dcol").addEventListener("input", (e) => { d.color = e.target.value; restyle(); saveDrawings(); });
+        row.querySelector(".dop").addEventListener("input", (e) => { d.opacity = Number(e.target.value); restyle(); saveDrawings(); });
+        row.querySelector(".dw").addEventListener("change", (e) => { d.weight = Number(e.target.value); restyle(); saveDrawings(); });
+                row.querySelector(".dname").addEventListener("change", (e) => { d.name = e.target.value; saveDrawings(); });
+        row.querySelector(".dedit").addEventListener("click", () => startDraw(d));
+        row.querySelector(".ddel").addEventListener("click", () => {
+          if (!confirmDelete(d)) return;
+          if (drawing && drawing.d === d) stopDraw(false);
+          drawings = drawings.filter((x) => x !== d); saveDrawings(); renderDrawings();
+        });
+      });
+    }
+    function confirmDelete(d) {
+      // 1回目は「もう1回押すと消える」。2回目で消す(ダイアログは出さない)
+      if (d._del && Date.now() - d._del < 4000) return true;
+      d._del = Date.now();
+      const row = drawBox.querySelector(`.drow[data-i="${drawings.indexOf(d)}"] .ddel`);
+      if (row) { row.textContent = "消す?"; row.style.background = "#e6194b"; row.style.color = "#fff"; }
+      setTimeout(() => { if (row) { row.textContent = "×"; row.style.background = ""; row.style.color = ""; } }, 4000);
+      return false;
+    }
+    const drawCtl = L.control({ position: "topleft" });
+    drawCtl.onAdd = () => {
+      const div = L.DomUtil.create("div", "draw-ctl");
+      div.innerHTML = `<h3>線を引く</h3>
+        <small>線から離れた所を左クリック = 線の端に点を足す。線の上を左クリック = そこに点を挟む。点はドラッグで動かせます。点を右クリック = その点を消す。</small>
+        <div class="row"><button type="button" class="undo">最後の点を消す</button></div>
+        <button type="button" class="ok">できた(保存)</button>
+        <div class="row"><button type="button" class="cancel">やめる</button></div>`;
+      L.DomEvent.disableClickPropagation(div);
+      div.querySelector(".undo").addEventListener("click", () => { if (drawing && drawing.pts.length) { drawing.pts.pop(); drawRedraw(); } });
+      div.querySelector(".ok").addEventListener("click", () => stopDraw(true));
+      div.querySelector(".cancel").addEventListener("click", () => stopDraw(false));
+      return div;
+    };
+    function drawRedraw() {
+      const dr = drawing;
+      dr.poly.setLatLngs(dr.pts);
+      dr.hit.setLatLngs(dr.pts);
+      dr.markers.forEach((m) => map.removeLayer(m));
+      dr.markers = dr.pts.map((p, i) => {
+        const m = L.marker(p, { draggable: true, zIndexOffset: 2000, icon: L.divIcon({ className: "wp dw", iconSize: [12, 12] }) }).addTo(map);
+        m.on("drag", () => { const ll = m.getLatLng(); dr.pts[i] = [ll.lat, ll.lng]; dr.poly.setLatLngs(dr.pts); dr.hit.setLatLngs(dr.pts); });
+        m.on("contextmenu", (e) => { L.DomEvent.stop(e); dr.pts.splice(i, 1); drawRedraw(); });
+        return m;
+      });
+    }
+    function onDrawClick(e) { if (!drawing) return; drawing.pts.push([e.latlng.lat, e.latlng.lng]); drawRedraw(); }
+    function startDraw(d) {
+      if (drawing) stopDraw(true);
+      if (editing) stopEdit(false, true);
+      map.closePopup();
+      let isNew = false;
+      if (!d) {
+        isNew = true;
+        d = { id: String(Date.now()), name: "予定" + (drawings.length + 1), color: DRAW_COLORS[drawings.length % DRAW_COLORS.length],
+              opacity: 0.7, weight: 5, show: true, coords: [] };
+      }
+      drawing = { d, isNew, pts: d.coords.map((p) => p.slice()), markers: [] };
+      drawing.poly = L.polyline([], drawStyle(d)).addTo(map);
+      // 線の上をクリック = その場所に点を挟む(ログの線と同じ)。線から離れた所をクリック = 端に点を足す
+      drawing.hit = L.polyline([], { weight: 18, opacity: 0, renderer: drawRenderer, bubblingMouseEvents: false }).addTo(map);
+      drawing.hit.on("click", (e) => {
+        L.DomEvent.stop(e);
+        const dr = drawing, q = [e.latlng.lat, e.latlng.lng], pts = dr.pts;
+        let best = 0, bestD = Infinity;
+        for (let i = 0; i < pts.length - 1; i++) {
+          const dd = dist(pts[i], q) + dist(q, pts[i + 1]) - dist(pts[i], pts[i + 1]);
+          if (dd < bestD) { bestD = dd; best = i; }
+        }
+        pts.splice(best + 1, 0, q); drawRedraw();
+      });
+      map.doubleClickZoom.disable();
+      map.getContainer().style.cursor = "crosshair";
+      map.on("click", onDrawClick);
+      drawCtl.addTo(map);
+      renderDrawings();
+      drawRedraw();
+    }
+    function stopDraw(save) {
+      const dr = drawing; if (!dr) return;
+      map.off("click", onDrawClick);
+      map.doubleClickZoom.enable();
+      map.getContainer().style.cursor = "";
+      dr.markers.forEach((m) => map.removeLayer(m));
+      map.removeLayer(dr.poly); map.removeLayer(dr.hit);
+      drawCtl.remove();
+      drawing = null;
+      if (save && dr.pts.length >= 2) {
+        dr.d.coords = dr.pts.map((p) => [Math.round(p[0] * 1e6) / 1e6, Math.round(p[1] * 1e6) / 1e6]);
+        if (dr.isNew) drawings.push(dr.d);
+        saveDrawings();
+      }
+      renderDrawings();
+    }
+    fetch("/api/drawings", { cache: "no-store" }).then((r) => (r.ok ? r.json() : [])).catch(() => [])
+      .then((a) => { drawings = Array.isArray(a) ? a : []; renderDrawings(); });
+
+    function loadWalks(first, focusAfter) {
+      fetch(snapOn ? "/api/walks" : "/api/walks?raw=1", { cache: "no-store" })
+        .then((res) => res.json())
+        .then((data) => {
+          const feats = data.features || [];
+          allMonths = [...new Set(feats.map(monthOf).filter(Boolean))];
+          buildMonths();
+          if (routes) { routes.eachLayer((l) => map.removeLayer(l)); routes = null; }
+          if (!feats.length) return;
+          routes = L.geoJSON(feats, {
+            style: styleFor,
+            renderer: routeRenderer,  // 線の少し外(12px以内)をクリックしても反応する
+            onEachFeature: (f, l) => {
+              // 元のGPS表示では、線をクリックしたらすぐ直せる。修正版では情報を出す
+              l.on("click", (e) => {
+                if (editing || drawing) return;
+                if (!snapOn) { L.DomEvent.stop(e); startEdit(l); }
+                else { L.DomEvent.stop(e); l.openPopup(e.latlng); }
+              });
+              l.bindPopup(() => popupEl(f, l));
+              l.off("click", l._openPopup, l);
+            },
+          });
+          if (focusAfter) { clearFocusLayers(); focus = null; }
+          refresh();
+          if (first && !savedView) map.fitBounds(initialBounds(routes), { padding: [20, 20] });
+          if (focusAfter) startFocus(focusAfter, true);
+        });
+    }
+    loadWalks(true);
+    }
+  </script>
+</body>
+</html>

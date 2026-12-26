@@ -1,0 +1,6 @@
+# Personal data, Garmin/Google keys: never commit
+data/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store

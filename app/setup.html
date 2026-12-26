@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>設定 - ウォーキング地図</title>
+<style>
+  :root { --ok: #1e8e3e; --warn: #b06000; --line: #e3e3e3; --muted: #666; }
+  body { font: 15px/1.6 system-ui, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; margin: 0; background: #f6f7f9; color: #222; }
+  main { max-width: 720px; margin: 0 auto; padding: 20px 16px 60px; }
+  h1 { font-size: 22px; margin: 8px 0 4px; }
+  .top { display: flex; justify-content: space-between; align-items: baseline; }
+  section { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; margin: 16px 0; }
+  h2 { font-size: 17px; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; }
+  .num { background: #333; color: #fff; border-radius: 50%; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; font-size: 13px; }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #eee; color: var(--muted); font-weight: normal; }
+  .badge.ok { background: #e6f4ea; color: var(--ok); }
+  .badge.warn { background: #fef3e0; color: var(--warn); }
+  label { display: block; margin: 8px 0; }
+  input[type=text], input[type=email], input[type=password], input[type=number], select { font: inherit; padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; }
+  input[type=number] { width: 110px; }
+  button, .btn { font: inherit; padding: 7px 14px; border-radius: 6px; border: 1px solid #1a73e8; background: #1a73e8; color: #fff; cursor: pointer; text-decoration: none; display: inline-block; }
+  button.sub { background: #fff; color: #1a73e8; }
+  button:disabled { opacity: .5; cursor: default; }
+  .muted { color: var(--muted); font-size: 13px; }
+  .err { color: #c5221f; font-size: 14px; min-height: 1em; }
+  .goal { display: grid; grid-template-columns: 150px 1fr; align-items: center; gap: 6px 12px; margin: 10px 0; }
+  .types { display: flex; flex-wrap: wrap; gap: 2px 14px; margin-left: 4px; }
+  .types label { margin: 2px 0; }
+  pre { background: #f3f3f3; padding: 8px 10px; border-radius: 6px; max-height: 220px; overflow: auto; font-size: 12px; white-space: pre-wrap; }
+  code { background: #f1f1f1; padding: 1px 5px; border-radius: 4px; }
+  .hide { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1>設定</h1><a href="/">← 地図にもどる</a></div>
+  <p class="muted">上から順にやれば使えます。入れた情報は、このパソコンの <code>data</code> フォルダにだけ残ります。</p>
+
+  <section id="garmin">
+    <h2><span class="num">1</span>Garmin <span class="badge" id="gBadge">未ログイン</span></h2>
+    <div id="gIn" class="hide">
+      <p>ログインしています<span id="gName"></span>。歩き・自転車の記録を地図に取り込みます。</p>
+      <button class="sub" id="gOut">ログアウト</button>
+    </div>
+    <form id="gForm" class="hide">
+      <p class="muted">Garmin Connect のメールとパスワードです。パスワードは保存しません（ログインの鍵だけ保存します）。</p>
+      <label>メール <input type="email" id="gEmail" autocomplete="username" required style="width:260px"></label>
+      <label>パスワード <input type="password" id="gPass" autocomplete="current-password" required style="width:200px"></label>
+      <button type="submit" id="gBtn">ログイン</button>
+    </form>
+    <form id="gCodeForm" class="hide">
+      <p>Garminから届いた確認コードを入れてください（メールかアプリに届きます）。</p>
+      <label>コード <input type="text" id="gCode" inputmode="numeric" autocomplete="one-time-code" style="width:120px"></label>
+      <button type="submit">送る</button>
+    </form>
+    <div class="err" id="gErr"></div>
+  </section>
+
+  <section id="google">
+    <h2><span class="num">2</span>Googleカレンダー <span class="badge" id="cBadge">未接続</span></h2>
+    <p class="muted">毎日の距離・歩数・ワークアウトを、自分のGoogleカレンダーに帯で書きます。使わないならとばしてOKです。</p>
+    <div id="cStep1">
+      <p><b>a.</b> READMEの手順で作った、Googleの JSON ファイルを選んでください（<code>client_secret_…json</code>）。</p>
+      <input type="file" id="cFile" accept=".json,application/json">
+      <span class="muted" id="cFileOk"></span>
+    </div>
+    <div id="cStep2" class="hide">
+      <p><b>b.</b> <a class="btn" href="/oauth/start">Googleにつなぐ</a></p>
+      <p class="muted">Googleの画面で自分のアカウントを選び、「続行」を押します。「このアプリは確認されていません」と出たら「詳細」→「（安全ではないページ）に移動」を押してください（自分で作ったアプリなので大丈夫です）。</p>
+    </div>
+    <div id="cStep3" class="hide">
+      <label><b>c.</b> 書き込むカレンダー
+        <select id="cCal"><option value="">読み込み中…</option></select>
+      </label>
+      <p class="muted">専用のカレンダー（例「Fitness」）を Googleカレンダーで先に作っておくと、ほかの予定とまざりません。</p>
+      <button class="sub" id="cOff">Googleとの接続を外す</button>
+    </div>
+    <div class="err" id="cErr"></div>
+  </section>
+
+  <section id="goals">
+    <h2><span class="num">3</span>毎日の目標</h2>
+    <p class="muted">オンにした目標ごとに、毎日1本の帯がカレンダーに出ます。達成すると「○」がついて色が変わります。</p>
+    <div class="goal"><label><input type="checkbox" id="dOn"> 歩いた距離</label><span><input type="number" id="dVal" min="0.1" step="0.1"> km 以上</span></div>
+    <div class="goal"><label><input type="checkbox" id="sOn"> 歩数</label><span><input type="number" id="sVal" min="100" step="500"> 歩 以上</span></div>
+    <div class="goal"><label><input type="checkbox" id="wOn"> ワークアウト</label><span><input type="number" id="wVal" min="1" step="1"> 回 以上</span></div>
+    <div class="muted" style="margin:4px 0 2px">ワークアウトとして数える、ウォッチの運動の種類:</div>
+    <div class="types" id="wTypes"></div>
+    <label style="margin-top:12px">取り込む間隔 <select id="every">
+      <option value="30">30分ごと</option><option value="60">1時間ごと</option><option value="180">3時間ごと</option><option value="720">12時間ごと</option>
+    </select></label>
+    <button id="save">保存</button> <span class="muted" id="saved"></span>
+    <div class="err" id="sErr"></div>
+  </section>
+
+  <section id="run">
+    <h2><span class="num">4</span>取り込み</h2>
+    <p><button id="now">今すぐ取り込む</button> <span class="muted" id="runInfo"></span></p>
+    <p class="muted">アプリが動いている間は自動で取り込みます。初回は過去の記録を全部取るので、数が多いと時間がかかります（途中で閉じても、次に続きから取ります）。</p>
+    <pre id="log">（まだ何もしていません）</pre>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const TYPES = [["strength_training", "筋トレ"], ["hiit", "HIIT"], ["yoga", "ヨガ"], ["pilates", "ピラティス"],
+  ["indoor_cardio", "有酸素(屋内)"], ["running", "ラン"], ["walking", "ウォーク"], ["cycling", "自転車"], ["*", "全部の運動"]];
+let st = null, calLoaded = false, formFilled = false;
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opt);
+  const text = await r.text();
+  let data = {}; try { data = text ? JSON.parse(text) : {}; } catch (e) { data = { error: text }; }
+  if (!r.ok) throw new Error(data.error || ("エラー " + r.status));
+  return data;
+}
+const show = (el, on) => el.classList.toggle("hide", !on);
+const badge = (el, text, cls) => { el.textContent = text; el.className = "badge " + (cls || ""); };
+
+function fillForm(c) {
+  $("dOn").checked = c.goals.distance.on; $("dVal").value = c.goals.distance.value;
+  $("sOn").checked = c.goals.steps.on; $("sVal").value = c.goals.steps.value;
+  $("wOn").checked = c.goals.workouts.on; $("wVal").value = c.goals.workouts.value;
+  $("wTypes").innerHTML = TYPES.map(([k, n]) =>
+    `<label><input type="checkbox" value="${k}" ${c.workoutTypes.includes(k) ? "checked" : ""}> ${n}</label>`).join("");
+  $("every").value = String(c.syncMinutes);
+  if (!$("every").value) $("every").value = "60";
+}
+
+async function loadCalendars() {
+  calLoaded = true;
+  try {
+    const cals = await api("/api/google/calendars");
+    const cur = st.config.calendarId;
+    $("cCal").innerHTML = `<option value="">（選んでください）</option>` + cals.map((c) =>
+      `<option value="${c.id.replace(/"/g, "&quot;")}" ${c.id === cur ? "selected" : ""}>${c.name.replace(/</g, "&lt;")}${c.primary ? "（メイン）" : ""}</option>`).join("");
+  } catch (e) { $("cErr").textContent = e.message; calLoaded = false; }
+}
+
+async function refresh() {
+  st = await api("/api/state");
+  const g = st.garmin;
+  badge($("gBadge"), g.connected ? "ログイン済み" : (g.waitingCode ? "コード待ち" : "未ログイン"), g.connected ? "ok" : "warn");
+  show($("gIn"), g.connected); show($("gForm"), !g.connected && !g.waitingCode); show($("gCodeForm"), !g.connected && g.waitingCode);
+  $("gName").textContent = g.name ? `（${g.name}）` : "";
+  const c = st.google;
+  const ready = c.connected && st.config.calendarId;
+  badge($("cBadge"), ready ? "書き込み中" : (c.connected ? "カレンダーを選んでください" : "未接続"), ready ? "ok" : (c.connected ? "warn" : ""));
+  show($("cStep1"), !c.connected); show($("cStep2"), c.hasClient && !c.connected); show($("cStep3"), c.connected);
+  if (c.hasClient && !c.connected) $("cFileOk").textContent = "入っています（入れ直すときだけ選び直してください）";
+  if (c.connected && !calLoaded) loadCalendars();
+  if (!formFilled) { fillForm(st.config); formFilled = true; }
+  const s = st.sync;
+  $("now").disabled = s.running || !g.connected;
+  $("runInfo").textContent = s.running ? "取り込み中…" : (s.lastRun ? `前回 ${s.lastRun.replace("T", " ").slice(5, 16)}・地図に${st.walks}件` : "");
+  $("log").textContent = s.log.length ? s.log.join("\n") : "（まだ何もしていません）";
+  if (s.error) $("log").textContent += "\n⚠ " + s.error;
+}
+
+$("gForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("gErr").textContent = ""; $("gBtn").disabled = true; $("gBtn").textContent = "ログイン中…";
+  try { await api("/api/garmin/login", { email: $("gEmail").value, password: $("gPass").value }); $("gPass").value = ""; }
+  catch (err) { $("gErr").textContent = "ログインできませんでした: " + err.message; }
+  $("gBtn").disabled = false; $("gBtn").textContent = "ログイン"; refresh();
+});
+$("gCodeForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("gErr").textContent = "";
+  try { await api("/api/garmin/code", { code: $("gCode").value }); } catch (err) { $("gErr").textContent = err.message; }
+  refresh();
+});
+$("gOut").addEventListener("click", async () => { await api("/api/garmin/logout", {}); refresh(); });
+
+$("cFile").addEventListener("change", async () => {
+  $("cErr").textContent = "";
+  const f = $("cFile").files[0]; if (!f) return;
+  try { await api("/api/google/client", JSON.parse(await f.text())); $("cFileOk").textContent = "OK"; }
+  catch (err) { $("cErr").textContent = err.message.includes("JSON") ? "JSONファイルが読めませんでした" : err.message; }
+  refresh();
+});
+$("cCal").addEventListener("change", async () => {
+  const o = $("cCal").selectedOptions[0];
+  await api("/api/config", { calendarId: o.value, calendarName: o.value ? o.textContent : "" });
+  await refresh();
+  if (o.value) api("/api/sync", {});
+});
+$("cOff").addEventListener("click", async () => { await api("/api/google/disconnect", {}); calLoaded = false; refresh(); });
+
+$("save").addEventListener("click", async () => {
+  $("sErr").textContent = ""; $("saved").textContent = "";
+  const types = [...$("wTypes").querySelectorAll("input:checked")].map((i) => i.value);
+  try {
+    const c = await api("/api/config", {
+      goals: { distance: { on: $("dOn").checked, value: Number($("dVal").value) },
+               steps: { on: $("sOn").checked, value: Number($("sVal").value) },
+               workouts: { on: $("wOn").checked, value: Number($("wVal").value) } },
+      workoutTypes: types, syncMinutes: Number($("every").value) });
+    fillForm(c); $("saved").textContent = "保存しました";
+    if (st.garmin.connected && st.google.connected && st.config.calendarId) api("/api/sync", {});
+  } catch (err) { $("sErr").textContent = err.message; }
+});
+$("now").addEventListener("click", async () => { await api("/api/sync", {}); refresh(); });
+
+refresh();
+setInterval(() => refresh().catch(() => {}), 3000);
+</script>
+</body>
+</html>
